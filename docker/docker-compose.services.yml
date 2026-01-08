@@ -1,0 +1,198 @@
+version: '3.8'
+
+# Trade Management System - Microservices
+# Run with: docker-compose -f docker-compose.infra.yml -f docker-compose.services.yml up -d
+
+services:
+  # ==================================
+  # Trade Ingestion Service
+  # ==================================
+  trade-ingestion-service:
+    build:
+      context: ../services/trade-ingestion-service
+      dockerfile: Dockerfile
+    image: tms/trade-ingestion-service:latest
+    container_name: trade-ingestion-service
+    ports:
+      - "8081:8081"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - JAVA_OPTS=-Xms256m -Xmx512m
+    depends_on:
+      kafka:
+        condition: service_healthy
+      mssql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - tms-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8081/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  # ==================================
+  # Trade Enrichment Service
+  # ==================================
+  trade-enrichment-service:
+    build:
+      context: ../services/trade-enrichment-service
+      dockerfile: Dockerfile
+    image: tms/trade-enrichment-service:latest
+    container_name: trade-enrichment-service
+    ports:
+      - "8082:8082"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - JAVA_OPTS=-Xms256m -Xmx512m
+    depends_on:
+      kafka:
+        condition: service_healthy
+      mssql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      trade-ingestion-service:
+        condition: service_healthy
+    networks:
+      - tms-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8082/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  # ==================================
+  # Position Service
+  # ==================================
+  position-service:
+    build:
+      context: ../services/position-service
+      dockerfile: Dockerfile
+    image: tms/position-service:latest
+    container_name: position-service
+    ports:
+      - "8083:8082"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - JAVA_OPTS=-Xms256m -Xmx512m
+    depends_on:
+      kafka:
+        condition: service_healthy
+      mssql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      trade-enrichment-service:
+        condition: service_healthy
+    networks:
+      - tms-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8082/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  # ==================================
+  # Risk Service
+  # ==================================
+  risk-service:
+    build:
+      context: ../services/risk-service
+      dockerfile: Dockerfile
+    image: tms/risk-service:latest
+    container_name: risk-service
+    ports:
+      - "8084:8083"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - JAVA_OPTS=-Xms256m -Xmx512m
+    depends_on:
+      kafka:
+        condition: service_healthy
+      mssql:
+        condition: service_healthy
+      position-service:
+        condition: service_healthy
+    networks:
+      - tms-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8083/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  # ==================================
+  # Settlement Service
+  # ==================================
+  settlement-service:
+    build:
+      context: ../services/settlement-service
+      dockerfile: Dockerfile
+    image: tms/settlement-service:latest
+    container_name: settlement-service
+    ports:
+      - "8085:8084"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - JAVA_OPTS=-Xms256m -Xmx512m
+    depends_on:
+      kafka:
+        condition: service_healthy
+      mssql:
+        condition: service_healthy
+      trade-enrichment-service:
+        condition: service_healthy
+    networks:
+      - tms-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8084/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  # ==================================
+  # Notification Service
+  # ==================================
+  notification-service:
+    build:
+      context: ../services/notification-service
+      dockerfile: Dockerfile
+    image: tms/notification-service:latest
+    container_name: notification-service
+    ports:
+      - "8086:8085"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - JAVA_OPTS=-Xms256m -Xmx512m
+      - EMAIL_ENABLED=false
+    depends_on:
+      kafka:
+        condition: service_healthy
+      mssql:
+        condition: service_healthy
+    networks:
+      - tms-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8085/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+networks:
+  tms-network:
+    external: true
